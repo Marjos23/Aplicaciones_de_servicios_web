@@ -1,4 +1,4 @@
-import { INestApplication, Logger, ValidationPipe } from '@nestjs/common';
+import { INestApplication, Logger } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { JwtService } from '@nestjs/jwt';
 import { getDataSourceToken } from '@nestjs/typeorm';
@@ -6,6 +6,7 @@ import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module';
 import { CoursesService } from '../src/courses/courses.service';
+import { configureApp } from '../src/setup-app';
 import { UserRole } from '../src/users/user-role.enum';
 import { createTestAdmin, createTestUser, TEST_PASSWORD } from './auth-helper';
 import {
@@ -35,13 +36,7 @@ describe('CourseHub API · arquitectura y transversales (e2e)', () => {
       .compile();
 
     app = moduleFixture.createNestApplication();
-    app.useGlobalPipes(
-      new ValidationPipe({
-        transform: true,
-        whitelist: true,
-        forbidNonWhitelisted: true,
-      }),
-    );
+    configureApp(app);
     await app.init();
 
     const adminToken = await createTestAdmin(app, dataSource);
@@ -56,7 +51,7 @@ describe('CourseHub API · arquitectura y transversales (e2e)', () => {
     });
 
     const course = await request(app.getHttpServer())
-      .post('/courses')
+      .post('/v1/courses')
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ title: 'Curso de la arquitectura', level: 'beginner' })
       .expect(201);
@@ -80,28 +75,28 @@ describe('CourseHub API · arquitectura y transversales (e2e)', () => {
 
   it('muestra los cuatro casos con una forma de error coherente', async () => {
     const correct = await request(app.getHttpServer())
-      .get('/courses')
+      .get('/v1/courses')
       .expect(200);
     expect(correct.headers['x-request-id']).toEqual(expect.any(String));
     expect(correct.headers['x-response-time']).toMatch(/ms$/);
 
     const cases = [
       {
-        path: '/courses/abc',
+        path: '/v1/courses/abc',
         status: 400,
-        request: () => request(app.getHttpServer()).get('/courses/abc'),
+        request: () => request(app.getHttpServer()).get('/v1/courses/abc'),
       },
       {
-        path: '/courses/999999',
+        path: '/v1/courses/999999',
         status: 404,
-        request: () => request(app.getHttpServer()).get('/courses/999999'),
+        request: () => request(app.getHttpServer()).get('/v1/courses/999999'),
       },
       {
-        path: `/courses/${courseId}`,
+        path: `/v1/courses/${courseId}`,
         status: 403,
         request: () =>
           request(app.getHttpServer())
-            .patch(`/courses/${courseId}`)
+            .patch(`/v1/courses/${courseId}`)
             .set('Authorization', `Bearer ${studentToken}`)
             .send({ title: 'Sin permiso' }),
       },
@@ -130,7 +125,7 @@ describe('CourseHub API · arquitectura y transversales (e2e)', () => {
       );
 
     const response = await request(app.getHttpServer())
-      .get('/courses')
+      .get('/v1/courses')
       .expect(500);
 
     failure.mockRestore();
@@ -147,12 +142,12 @@ describe('CourseHub API · arquitectura y transversales (e2e)', () => {
     logSpy.mockClear();
 
     await request(app.getHttpServer())
-      .post('/auth/login')
+      .post('/v1/auth/login')
       .send({ email: 'arch-student@example.com', password: TEST_PASSWORD })
       .expect(200);
 
     const response = await request(app.getHttpServer())
-      .get('/courses')
+      .get('/v1/courses')
       .expect(200);
     const requestId = response.headers['x-request-id'];
 
@@ -165,7 +160,7 @@ describe('CourseHub API · arquitectura y transversales (e2e)', () => {
           event: 'request',
           requestId,
           method: 'GET',
-          path: '/courses',
+          path: '/v1/courses',
           status: 200,
           durationMs: expect.any(Number),
         }),

@@ -81,7 +81,7 @@ Dos restricciones las protege PostgreSQL, no solo el código:
 
 Ambas relaciones usan `ON DELETE RESTRICT`: no se puede borrar un estudiante o
 un curso que todavía tenga matrículas. Cancelar la matrícula es una decisión
-explícita (`DELETE /enrollments/:id`), nunca una consecuencia de borrar el
+explícita (`DELETE /v1/enrollments/:id`), nunca una consecuencia de borrar el
 recurso.
 
 `synchronize` se activa solo cuando `NODE_ENV=development`. Ajusta el esquema
@@ -91,13 +91,18 @@ decisión la toma el ambiente, no un valor escrito en TypeScript.
 
 ## Endpoints
 
+Todas las rutas de recursos usan versionado por URI con el prefijo `/v1`. `/` y
+`/welcome` son rutas utilitarias sin versión. La documentación interactiva está
+en `/docs` y el documento OpenAPI JSON en `/docs-json` cuando `NODE_ENV` no es
+`production`.
+
 ### Autenticación y autorización
 
 | Método | Ruta             | Acceso                                | Respuesta                                                |
 | ------ | ---------------- | ------------------------------------- | -------------------------------------------------------- |
-| `POST` | `/auth/register` | Público                               | Crea una cuenta con rol `student` por defecto.           |
-| `POST` | `/auth/login`    | Público, máximo 5 intentos por minuto | Devuelve `accessToken` y los datos mínimos del usuario.  |
-| `GET`  | `/auth/me`       | JWT                                   | Devuelve `id`, `email` y `role` del usuario autenticado. |
+| `POST` | `/v1/auth/register` | Público                               | Crea una cuenta con rol `student` por defecto.           |
+| `POST` | `/v1/auth/login`    | Público, máximo 5 intentos por minuto | Devuelve `accessToken` y los datos mínimos del usuario.  |
+| `GET`  | `/v1/auth/me`       | JWT                                   | Devuelve `id`, `email` y `role` del usuario autenticado. |
 
 El token se envía como `Authorization: Bearer <token>`. Un token ausente,
 alterado o vencido produce `401`; una identidad válida sin el rol o la
@@ -121,29 +126,29 @@ surte efecto sin esperar a que venza el token.
 
 | Método   | Ruta                             | Respuesta                                                                     |
 | -------- | -------------------------------- | ----------------------------------------------------------------------------- |
-| `GET`    | `/courses`                       | Lista paginada. Filtro `?level=`, `?page=`, `?limit=`, `?sortBy=`, `?order=`. |
-| `GET`    | `/courses/:id`                   | `404` si no existe.                                                           |
-| `POST`   | `/courses`                       | Crea uno. `level` debe ser `beginner`, `intermediate` o `advanced`.           |
-| `PATCH`  | `/courses/:id`                   | Modifica solo los campos enviados.                                            |
-| `DELETE` | `/courses/:id`                   | `204`. `409` si tiene matrículas.                                             |
-| `GET`    | `/courses/:courseId/enrollments` | Matrículas del curso con su estudiante.                                       |
+| `GET`    | `/v1/courses`                       | Lista paginada. Filtro `?level=`, `?page=`, `?limit=`, `?sortBy=`, `?order=`. |
+| `GET`    | `/v1/courses/:id`                   | `404` si no existe.                                                           |
+| `POST`   | `/v1/courses`                       | Crea uno. `level` debe ser `beginner`, `intermediate` o `advanced`.           |
+| `PATCH`  | `/v1/courses/:id`                   | Modifica solo los campos enviados.                                            |
+| `DELETE` | `/v1/courses/:id`                   | `204`. `409` si tiene matrículas.                                             |
+| `GET`    | `/v1/courses/:courseId/enrollments` | Matrículas del curso con su estudiante.                                       |
 
-`POST` y `PATCH /courses` requieren JWT y rol `admin` o `teacher`. En `PATCH`
+`POST` y `PATCH /v1/courses` requieren JWT y rol `admin` o `teacher`. En `PATCH`
 un `teacher` solo puede modificar los cursos cuyo `createdByUserId` es su
-`id`; un docente ajeno recibe `403`. `DELETE /courses/:id` es exclusivo de
+`id`; un docente ajeno recibe `403`. `DELETE /v1/courses/:id` es exclusivo de
 `admin`. Las lecturas siguen siendo públicas.
 
 ### Estudiantes
 
 | Método   | Ruta                               | Respuesta                                                                |
 | -------- | ---------------------------------- | ------------------------------------------------------------------------ |
-| `GET`    | `/students`                        | Lista todos. Filtros combinables `?career=`, `?semester=`, `?isActive=`. |
-| `GET`    | `/students/:id`                    | `404` si no existe.                                                      |
-| `POST`   | `/students`                        | Crea uno. `isActive` es opcional y por defecto `true`.                   |
-| `PATCH`  | `/students/:id`                    | Modifica solo los campos enviados.                                       |
-| `PATCH`  | `/students/:id/status`             | Activa o desactiva: `{ "isActive": false }`.                             |
-| `DELETE` | `/students/:id`                    | `204`. `409` si está inactivo o tiene matrículas.                        |
-| `GET`    | `/students/:studentId/enrollments` | Matrículas del estudiante con su curso.                                  |
+| `GET`    | `/v1/students`                        | Lista todos. Filtros combinables `?career=`, `?semester=`, `?isActive=`. |
+| `GET`    | `/v1/students/:id`                    | `404` si no existe.                                                      |
+| `POST`   | `/v1/students`                        | Crea uno. `isActive` es opcional y por defecto `true`.                   |
+| `PATCH`  | `/v1/students/:id`                    | Modifica solo los campos enviados.                                       |
+| `PATCH`  | `/v1/students/:id/status`             | Activa o desactiva: `{ "isActive": false }`.                             |
+| `DELETE` | `/v1/students/:id`                    | `204`. `409` si está inactivo o tiene matrículas.                        |
+| `GET`    | `/v1/students/:studentId/enrollments` | Matrículas del estudiante con su curso.                                  |
 
 Todas las escrituras de estudiantes requieren JWT y rol `admin` o `teacher`.
 
@@ -151,9 +156,9 @@ Todas las escrituras de estudiantes requieren JWT y rol `admin` o `teacher`.
 
 | Método   | Ruta               | Respuesta                                          |
 | -------- | ------------------ | -------------------------------------------------- |
-| `POST`   | `/enrollments`     | Crea con `{ "studentId": 1, "courseId": 1 }`.      |
-| `GET`    | `/enrollments`     | Lista paginada con búsqueda. Ver parámetros abajo. |
-| `DELETE` | `/enrollments/:id` | Cancela. `204`, o `404` si no existe.              |
+| `POST`   | `/v1/enrollments`     | Crea con `{ "studentId": 1, "courseId": 1 }`.      |
+| `GET`    | `/v1/enrollments`     | Lista paginada con búsqueda. Ver parámetros abajo. |
+| `DELETE` | `/v1/enrollments/:id` | Cancela. `204`, o `404` si no existe.              |
 
 Las consultas de matrículas devuelven el estudiante y el curso relacionados,
 porque una lista de identificadores sin contexto no es útil. Crear y cancelar
@@ -161,7 +166,7 @@ matrículas requiere JWT y rol `admin` o `teacher`.
 
 ### Consultas de la Semana 6
 
-`GET /courses` y `GET /enrollments` devuelven una forma estable con los
+`GET /v1/courses` y `GET /v1/enrollments` devuelven una forma estable con los
 elementos de la página y sus metadatos, nunca la colección entera:
 
 ```json
@@ -173,13 +178,13 @@ elementos de la página y sus metadatos, nunca la colección entera:
 
 | Endpoint       | Parámetro                                    | Para qué sirve                                                                                    |
 | -------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `/courses`     | `level`                                      | Filtra por nivel exacto.                                                                          |
-| `/courses`     | `page`, `limit`                              | Seleccionan la ventana. `limit` máximo `50`.                                                      |
-| `/courses`     | `sortBy=id\|title\|level`, `order=ASC\|DESC` | Orden estable de la página.                                                                       |
-| `/enrollments` | `search`                                     | Búsqueda parcial por nombre de estudiante o título de curso (`ILIKE`, sin distinguir mayúsculas). |
-| `/enrollments` | `studentId`, `courseId`                      | Filtros exactos, combinables entre sí y con `search`.                                             |
-| `/enrollments` | `activeOnly=true`                            | Solo matrículas de estudiantes activos.                                                           |
-| `/enrollments` | `page`, `limit`                              | Paginación. `limit` máximo `50`.                                                                  |
+| `/v1/courses`     | `level`                                      | Filtra por nivel exacto.                                                                          |
+| `/v1/courses`     | `page`, `limit`                              | Seleccionan la ventana. `limit` máximo `50`.                                                      |
+| `/v1/courses`     | `sortBy=id\|title\|level`, `order=ASC\|DESC` | Orden estable de la página.                                                                       |
+| `/v1/enrollments` | `search`                                     | Búsqueda parcial por nombre de estudiante o título de curso (`ILIKE`, sin distinguir mayúsculas). |
+| `/v1/enrollments` | `studentId`, `courseId`                      | Filtros exactos, combinables entre sí y con `search`.                                             |
+| `/v1/enrollments` | `activeOnly=true`                            | Solo matrículas de estudiantes activos.                                                           |
+| `/v1/enrollments` | `page`, `limit`                              | Paginación. `limit` máximo `50`.                                                                  |
 
 Reglas de seguridad y consistencia:
 
@@ -195,13 +200,13 @@ Reglas de seguridad y consistencia:
 Ejemplo:
 
 ```
-GET /courses?level=beginner&page=2&limit=5&sortBy=title&order=ASC
-GET /enrollments?search=nest&activeOnly=true&page=1&limit=5
+GET /v1/courses?level=beginner&page=2&limit=5&sortBy=title&order=ASC
+GET /v1/enrollments?search=nest&activeOnly=true&page=1&limit=5
 ```
 
 ### Códigos de error de la matrícula
 
-`POST /enrollments` comprueba las reglas en este orden, para poder explicar el
+`POST /v1/enrollments` comprueba las reglas en este orden, para poder explicar el
 motivo exacto del fallo:
 
 | Situación                            | Código |
@@ -222,7 +227,7 @@ datos.
 | Acción    | `RolesGuard` + comprobación de propiedad | `403` si el rol o la propiedad no bastan.                     |
 | Entrada   | DTO y `ValidationPipe`                   | `400` ante campos inválidos o desconocidos.                   |
 | Navegador | CORS con `CORS_ORIGINS`                  | Solo esos orígenes pueden leer respuestas desde el navegador. |
-| Abuso     | `@Throttle` en `POST /auth/login`        | `429` tras 5 intentos por minuto.                             |
+| Abuso     | `@Throttle` en `POST /v1/auth/login`        | `429` tras 5 intentos por minuto.                             |
 | Tránsito  | HTTPS/TLS en producción                  | Evita interceptar el token Bearer en la red.                  |
 
 CORS **no** es autorización: Postman, un script o un servidor externo no
@@ -237,7 +242,7 @@ nunca en el repositorio, el token ni los logs.
 
 ### Los cinco casos de la autorización
 
-Sobre una misma ruta, por ejemplo `PATCH /courses/:id` de un curso creado por
+Sobre una misma ruta, por ejemplo `PATCH /v1/courses/:id` de un curso creado por
 el docente:
 
 | Identidad              | Resultado | Motivo                                          |
@@ -269,7 +274,7 @@ curl -i -X PATCH http://localhost:3000/courses/1 \
 ```
 
 Repite la última petición con `$OTHER`, `$TEACHER` y `$ADMIN`. Para
-`DELETE /courses/:id` usa `$ADMIN`: cualquier otro token válido recibe `403`.
+`DELETE /v1/courses/:id` usa `$ADMIN`: cualquier otro token válido recibe `403`.
 
 ## Arquitectura y componentes transversales (Semana 11)
 
@@ -298,7 +303,7 @@ Un error inesperado responde `500` con `message: "Internal server error"`: la
 traza, la consulta SQL y las variables de entorno quedan solo en los registros
 internos controlados, nunca en la respuesta pública.
 
-`PATCH /courses/:id` quedó separado en capas:
+`PATCH /v1/courses/:id` quedó separado en capas:
 
 ```
 CoursesController (HTTP)
@@ -358,6 +363,7 @@ npm run typecheck        # TypeScript sin emitir archivos
 npm run lint             # análisis estático con oxlint
 npm run test:e2e         # pruebas de extremo a extremo contra PostgreSQL
 npm run test:cov         # cobertura de las pruebas unitarias
+npm run test:collection  # colección Postman contra la API local (Semana 14)
 npm run build            # compilación de la aplicación
 ```
 
@@ -365,8 +371,9 @@ Las pruebas e2e **no usan repositorios simulados**: hablan con la aplicación
 completa por HTTP y con PostgreSQL de verdad, para comprobar que las claves
 foráneas y los índices únicos funcionan realmente.
 
-Cada suite usa tablas con prefijo propio (`demo_`, `http_`, `query_`,
-`semana13_`) y las elimina al terminar. La suite de la Semana 13, además, borra
+Cada suite usa tablas con prefijo propio (`demo_`, `http_`, `query_`, `authz_`,
+`arch_`, `semana13_`, `contract_`) y las elimina al terminar.
+ La suite de la Semana 13, además, borra
 y vuelve a sincronizar sus tablas antes de empezar: una ejecución fallida no
 deja datos que alteren la siguiente.
 
@@ -400,9 +407,9 @@ comprobar que el índice único y la clave foránea respaldan al servicio.
 
 ### Autorización y seguridad (Semana 10)
 
-`test/authorization.e2e-spec.ts` comprueba por HTTP: `/auth/me` con token
+`test/authorization.e2e-spec.ts` comprueba por HTTP: `/v1/auth/me` con token
 válido, ausente y alterado; el rol por defecto `student`; la matriz de cinco
-casos sobre `PATCH /courses/:id`; `DELETE` exclusivo de `admin`; que el
+casos sobre `PATCH /v1/courses/:id`; `DELETE` exclusivo de `admin`; que el
 propietario no se toma del cuerpo; `429` en el sexto intento de login; y que
 solo el origen CORS documentado recibe la cabecera de respuesta.
 
@@ -423,7 +430,7 @@ contienen credenciales ni cuerpos.
   docente y estudiante, y comprueba que no se guarda cuando falla la regla.
 - `test/courses.controller.spec.ts`: usa mocks de los tres colaboradores con
   guards sobreescritos; verifica que `PATCH` delega id, DTO e identidad, que el
-  error del caso de uso se propaga y que `GET /courses/:id/enrollments` recibe el
+  error del caso de uso se propaga y que `GET /v1/courses/:id/enrollments` recibe el
   id transformado.
 - `test/enrollments.service.spec.ts`: simula los tres repositorios de TypeORM
   para validar estudiante activo, estudiante/curso inexistentes, inactivo,
@@ -446,10 +453,10 @@ de rechazar; al restaurar la condición vuelven a pasar.
 sobre la base de prueba con el prefijo `semana13_` y cerrarla al terminar.
 Comprueba tres situaciones observables por HTTP:
 
-- `GET /courses` responde `200` y devuelve el curso sembrado solo para la suite.
-- `POST /courses` con token de administrador responde `201` y el curso queda en
+- `GET /v1/courses` responde `200` y devuelve el curso sembrado solo para la suite.
+- `POST /v1/courses` con token de administrador responde `201` y el curso queda en
   la tabla prefijada.
-- `POST /courses` sin token responde `401` y con un estudiante autenticado,
+- `POST /v1/courses` sin token responde `401` y con un estudiante autenticado,
   `403`.
 
 Para comprobar que no dependen de un orden ni de ejecuciones anteriores, corre
@@ -482,15 +489,54 @@ esa suite y restaura el archivo:
 npm run test:e2e -- --runInBand -t 'Semana 13'
 ```
 
+### Proyecto integrador: contrato e integración (Semana 14)
+
+`src/setup-app.ts` concentra la configuración de la aplicación y la usa tanto
+`main.ts` como la fixture e2e, de modo que la documentación no pueda describir
+una versión distinta de la que realmente se ejecuta. Activa el versionado por
+URI y genera el documento OpenAPI en `/docs-json`, con Swagger UI en `/docs`
+para los ambientes `development` y `test`.
+
+La política es explícita: `/v1` es la única versión pública soportada; un
+cambio incompatible debe publicarse como `/v2`, no como una variante silenciosa
+de `/v1`. Las rutas `/` y `/welcome` son utilitarias y no están versionadas.
+Los DTO de entrada y de respuesta están documentados, al igual que el esquema
+`bearer` JWT y los errores `400`, `401`, `403`, `404`, `409` y `429` donde
+aplican. El cuerpo de error siempre tiene `statusCode`, `message`, `path`,
+`timestamp` y `requestId`, sin trazas ni secretos.
+
+`test/contract.e2e-spec.ts` comprueba por HTTP que el documento anuncia las
+mismas rutas `/v1` que responde la aplicación, que `/courses` sin versión ya no
+existe, que una ruta protegida declara `security: bearer` y que sus respuestas
+de error están documentadas.
+
+La colección `test/collection/CourseHub-v1.postman_collection.json` recorre el
+flujo principal con variables (`baseUrl`, `docsUrl`, `email`, `password` y
+`token`). `email` se genera en cada ejecución y `token` se obtiene del login,
+así que ningún valor real se guarda en el repositorio. El entorno
+`test/collection/coursehub-local.postman_environment.json` apunta a la API
+local. Con la aplicación levantada:
+
+```bash
+npm run test:collection
+```
+
+La demostración cubre registro, login, lectura pública de cursos, lectura
+protegida de `/v1/auth/me`, rechazo `401` sin token y consulta del contrato
+OpenAPI. Cada petición verifica estado y forma de respuesta; si el contrato y el
+cliente divergen, Newman falla.
+
 ## Estructura
 
 ```
 src/
 ├── app.module.ts              Config, TypeORM, guards, filter e interceptor
-├── main.ts                    ValidationPipe global y CORS por entorno
-├── auth/                      Login con JWT, guard, roles y /auth/me
+├── main.ts                    Arranque de la aplicación
+├── setup-app.ts               Validación, CORS, versión v1 y OpenAPI
+├── auth/                      Login con JWT, guard, roles y /v1/auth/me
 ├── users/                     Entidad User con rol controlado
 ├── common/
+│   ├── dto/                   Esquemas de error y paginación para OpenAPI
 │   ├── filters/               AllExceptionsFilter
 │   ├── interceptors/          TimingInterceptor
 │   ├── middleware/            RequestLoggerMiddleware
@@ -504,10 +550,12 @@ src/
 └── enrollments/               Entidad, DTOs, reglas de negocio
 
 test/
+├── contract.e2e-spec.ts       Contrato OpenAPI, /v1 y rutas reales
 ├── semana-13.e2e-spec.ts      Ruta pública, protegida y rechazo
 ├── e2e-fixture.ts             Preparación y limpieza de la aplicación
 ├── load-env.ts                Configuración exclusiva de prueba
-└── test-data-source.ts        Conexión y prefijo de tablas por suite
+├── test-data-source.ts        Conexión y prefijo de tablas por suite
+└── collection/                Colección Postman y entorno local seguro
 ```
 
 Los controladores se limitan a rutas, parámetros y DTOs. Las reglas viven en

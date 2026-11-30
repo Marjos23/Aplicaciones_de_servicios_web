@@ -1,12 +1,11 @@
-import { INestApplication, ValidationPipe } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { JwtService } from '@nestjs/jwt';
 import { getDataSourceToken } from '@nestjs/typeorm';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module';
-import { corsOptions } from '../src/common/config/cors.config';
+import { configureApp } from '../src/setup-app';
 import { User } from '../src/users/entities/user.entity';
 import { UserRole } from '../src/users/user-role.enum';
 import { createTestUser, TEST_PASSWORD } from './auth-helper';
@@ -50,14 +49,7 @@ describe('CourseHub API · autorización y seguridad (e2e)', () => {
       .compile();
 
     app = moduleFixture.createNestApplication();
-    app.useGlobalPipes(
-      new ValidationPipe({
-        transform: true,
-        whitelist: true,
-        forbidNonWhitelisted: true,
-      }),
-    );
-    app.enableCors(corsOptions(app.get(ConfigService)));
+    configureApp(app);
     jwtService = app.get(JwtService);
 
     await app.init();
@@ -68,7 +60,7 @@ describe('CourseHub API · autorización y seguridad (e2e)', () => {
     await signIn('authz-student@example.com', UserRole.STUDENT, 'student');
 
     const course = await request(app.getHttpServer())
-      .post('/courses')
+      .post('/v1/courses')
       .set(tokenFor('teacher'))
       .send({ title: 'Curso de la docente', level: 'beginner' })
       .expect(201);
@@ -83,7 +75,7 @@ describe('CourseHub API · autorización y seguridad (e2e)', () => {
 
   it('identifica al usuario con /auth/me y rechaza tokens ausentes o alterados', async () => {
     const me = await request(app.getHttpServer())
-      .get('/auth/me')
+      .get('/v1/auth/me')
       .set(tokenFor('teacher'))
       .expect(200);
     expect(me.body).toMatchObject({
@@ -91,11 +83,11 @@ describe('CourseHub API · autorización y seguridad (e2e)', () => {
       role: UserRole.TEACHER,
     });
 
-    await request(app.getHttpServer()).get('/auth/me').expect(401);
+    await request(app.getHttpServer()).get('/v1/auth/me').expect(401);
 
     const altered = `${tokens.teacher.slice(0, -1)}X`;
     await request(app.getHttpServer())
-      .get('/auth/me')
+      .get('/v1/auth/me')
       .set('Authorization', `Bearer ${altered}`)
       .expect(401);
   });
@@ -103,7 +95,7 @@ describe('CourseHub API · autorización y seguridad (e2e)', () => {
   it('da por defecto el rol student a una cuenta nueva', async () => {
     const email = 'authz-register@example.com';
     await request(app.getHttpServer())
-      .post('/auth/register')
+      .post('/v1/auth/register')
       .send({ email, password: TEST_PASSWORD })
       .expect(201);
 
@@ -115,30 +107,30 @@ describe('CourseHub API · autorización y seguridad (e2e)', () => {
     const body = { title: 'Modificado' };
 
     await request(app.getHttpServer())
-      .patch(`/courses/${teacherCourseId}`)
+      .patch(`/v1/courses/${teacherCourseId}`)
       .send(body)
       .expect(401);
 
     await request(app.getHttpServer())
-      .patch(`/courses/${teacherCourseId}`)
+      .patch(`/v1/courses/${teacherCourseId}`)
       .set(tokenFor('student'))
       .send(body)
       .expect(403);
 
     await request(app.getHttpServer())
-      .patch(`/courses/${teacherCourseId}`)
+      .patch(`/v1/courses/${teacherCourseId}`)
       .set(tokenFor('other'))
       .send(body)
       .expect(403);
 
     await request(app.getHttpServer())
-      .patch(`/courses/${teacherCourseId}`)
+      .patch(`/v1/courses/${teacherCourseId}`)
       .set(tokenFor('teacher'))
       .send(body)
       .expect(200);
 
     await request(app.getHttpServer())
-      .patch(`/courses/${teacherCourseId}`)
+      .patch(`/v1/courses/${teacherCourseId}`)
       .set(tokenFor('admin'))
       .send(body)
       .expect(200);
@@ -146,19 +138,19 @@ describe('CourseHub API · autorización y seguridad (e2e)', () => {
 
   it('reserva DELETE /courses/:id para administradores', async () => {
     await request(app.getHttpServer())
-      .delete(`/courses/${teacherCourseId}`)
+      .delete(`/v1/courses/${teacherCourseId}`)
       .set(tokenFor('teacher'))
       .expect(403);
 
     await request(app.getHttpServer())
-      .delete(`/courses/${teacherCourseId}`)
+      .delete(`/v1/courses/${teacherCourseId}`)
       .set(tokenFor('admin'))
       .expect(204);
   });
 
   it('niega la creación de cursos a un estudiante autenticado', async () => {
     await request(app.getHttpServer())
-      .post('/courses')
+      .post('/v1/courses')
       .set(tokenFor('student'))
       .send({ title: 'No permitido', level: 'beginner' })
       .expect(403);
@@ -166,7 +158,7 @@ describe('CourseHub API · autorización y seguridad (e2e)', () => {
 
   it('no toma el propietario del cuerpo de la petición', async () => {
     await request(app.getHttpServer())
-      .post('/courses')
+      .post('/v1/courses')
       .set(tokenFor('teacher'))
       .send({
         title: 'Con owner falso',
@@ -176,7 +168,7 @@ describe('CourseHub API · autorización y seguridad (e2e)', () => {
       .expect(400);
 
     const course = await request(app.getHttpServer())
-      .post('/courses')
+      .post('/v1/courses')
       .set(tokenFor('teacher'))
       .send({ title: 'Propietario real', level: 'beginner' })
       .expect(201);
@@ -187,25 +179,25 @@ describe('CourseHub API · autorización y seguridad (e2e)', () => {
   it('limita POST /auth/login a cinco intentos por minuto', async () => {
     for (let attempt = 0; attempt < 5; attempt++) {
       await request(app.getHttpServer())
-        .post('/auth/login')
+        .post('/v1/auth/login')
         .send({ email: 'authz-teacher@example.com', password: 'incorrecta' })
         .expect(401);
     }
 
     await request(app.getHttpServer())
-      .post('/auth/login')
+      .post('/v1/auth/login')
       .send({ email: 'authz-teacher@example.com', password: 'incorrecta' })
       .expect(429);
   });
 
   it('solo permite el origen CORS documentado', async () => {
     await request(app.getHttpServer())
-      .get('/courses')
+      .get('/v1/courses')
       .set('Origin', 'http://localhost:5173')
       .expect('Access-Control-Allow-Origin', 'http://localhost:5173');
 
     const response = await request(app.getHttpServer())
-      .get('/courses')
+      .get('/v1/courses')
       .set('Origin', 'https://origen-no-autorizado.example');
 
     expect(response.headers['access-control-allow-origin']).toBeUndefined();

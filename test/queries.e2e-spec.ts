@@ -1,9 +1,10 @@
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getDataSourceToken } from '@nestjs/typeorm';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module';
+import { configureApp } from '../src/setup-app';
 import { createTestAdmin } from './auth-helper';
 import {
   closeTestDataSource,
@@ -50,13 +51,7 @@ describe('CourseHub API · filtros, paginación y búsqueda (e2e)', () => {
       .compile();
 
     app = moduleFixture.createNestApplication();
-    app.useGlobalPipes(
-      new ValidationPipe({
-        transform: true,
-        whitelist: true,
-        forbidNonWhitelisted: true,
-      }),
-    );
+    configureApp(app);
     await app.init();
     adminToken = await createTestAdmin(app, dataSource);
 
@@ -65,20 +60,20 @@ describe('CourseHub API · filtros, paginación y búsqueda (e2e)', () => {
     const levels = ['beginner', 'advanced', 'intermediate'];
     for (let i = 0; i < courseTitles.length; i++) {
       await http()
-        .post('/courses')
+        .post('/v1/courses')
         .send({ title: courseTitles[i], level: levels[i % levels.length] })
         .expect(201);
     }
 
     // Estudiantes con nombres que permiten probar coincidencias parciales.
-    await http().post('/students').send({
+    await http().post('/v1/students').send({
       name: 'Ana Torres',
       email: 'ana.torres@example.edu',
       age: 20,
       career: 'Software',
       semester: 4,
     });
-    await http().post('/students').send({
+    await http().post('/v1/students').send({
       name: 'Anabel Gómez',
       email: 'anabel@example.edu',
       age: 22,
@@ -89,7 +84,7 @@ describe('CourseHub API · filtros, paginación y búsqueda (e2e)', () => {
     // Matrículas: dos de Ana (una en un curso con "API" en el título) y una
     // de Anabel en un curso NestJS.
     const courses = await http()
-      .get('/courses?limit=50&sortBy=title')
+      .get('/v1/courses?limit=50&sortBy=title')
       .expect(200);
     const byTitle = (fragment: string) =>
       courses.body.items.find((c: { title: string }) =>
@@ -97,7 +92,7 @@ describe('CourseHub API · filtros, paginación y búsqueda (e2e)', () => {
       ).id;
 
     const students = await http()
-      .get('/students?career=Software')
+      .get('/v1/students?career=Software')
       .expect(200);
     const ana = students.body.find(
       (s: { name: string }) => s.name === 'Ana Torres',
@@ -107,15 +102,15 @@ describe('CourseHub API · filtros, paginación y búsqueda (e2e)', () => {
     ).id;
 
     await http()
-      .post('/enrollments')
+      .post('/v1/enrollments')
       .send({ studentId: ana, courseId: byTitle('Análisis') })
       .expect(201);
     await http()
-      .post('/enrollments')
+      .post('/v1/enrollments')
       .send({ studentId: ana, courseId: byTitle('Bases') })
       .expect(201);
     await http()
-      .post('/enrollments')
+      .post('/v1/enrollments')
       .send({ studentId: anabel, courseId: byTitle('NestJS') })
       .expect(201);
   });
@@ -129,7 +124,7 @@ describe('CourseHub API · filtros, paginación y búsqueda (e2e)', () => {
   describe('GET /courses · filtros, paginación y ordenamiento', () => {
     it('devuelve items y meta con los valores por defecto', async () => {
       const res = await http()
-        .get('/courses')
+        .get('/v1/courses')
         .expect(200);
 
       expect(Array.isArray(res.body.items)).toBe(true);
@@ -144,7 +139,7 @@ describe('CourseHub API · filtros, paginación y búsqueda (e2e)', () => {
 
     it('limita el tamaño de la página y calcula totalPages', async () => {
       const res = await http()
-        .get('/courses?page=1&limit=3&sortBy=title&order=ASC')
+        .get('/v1/courses?page=1&limit=3&sortBy=title&order=ASC')
         .expect(200);
 
       expect(res.body.items).toHaveLength(3);
@@ -160,10 +155,10 @@ describe('CourseHub API · filtros, paginación y búsqueda (e2e)', () => {
 
     it('recorre dos páginas sin repetir ni saltarse cursos', async () => {
       const first = await http()
-        .get('/courses?page=1&limit=3&sortBy=title&order=ASC')
+        .get('/v1/courses?page=1&limit=3&sortBy=title&order=ASC')
         .expect(200);
       const second = await http()
-        .get('/courses?page=2&limit=3&sortBy=title&order=ASC')
+        .get('/v1/courses?page=2&limit=3&sortBy=title&order=ASC')
         .expect(200);
 
       const ids = [
@@ -175,7 +170,7 @@ describe('CourseHub API · filtros, paginación y búsqueda (e2e)', () => {
 
     it('ordena de forma descendente por título', async () => {
       const res = await http()
-        .get('/courses?sortBy=title&order=DESC&limit=1')
+        .get('/v1/courses?sortBy=title&order=DESC&limit=1')
         .expect(200);
 
       expect(res.body.items[0].title).toBe('Sistemas operativos');
@@ -183,7 +178,7 @@ describe('CourseHub API · filtros, paginación y búsqueda (e2e)', () => {
 
     it('filtra por level', async () => {
       const res = await http()
-        .get('/courses?level=beginner')
+        .get('/v1/courses?level=beginner')
         .expect(200);
 
       expect(res.body.meta.total).toBe(3);
@@ -194,7 +189,7 @@ describe('CourseHub API · filtros, paginación y búsqueda (e2e)', () => {
 
     it('omite el filtro level cuando no se envía', async () => {
       const res = await http()
-        .get('/courses')
+        .get('/v1/courses')
         .expect(200);
       expect(res.body.meta.total).toBe(8);
     });
@@ -206,7 +201,7 @@ describe('CourseHub API · filtros, paginación y búsqueda (e2e)', () => {
       ['order=sideways', 'orden distinto de ASC/DESC'],
     ])('responde 400 con %s (%s)', (query) => {
       return http()
-        .get(`/courses?${query}`)
+        .get(`/v1/courses?${query}`)
         .expect(400);
     });
   });
@@ -214,7 +209,7 @@ describe('CourseHub API · filtros, paginación y búsqueda (e2e)', () => {
   describe('GET /enrollments · búsqueda y filtros combinables', () => {
     it('busca por nombre de estudiante y título de curso sin distinguir mayúsculas', async () => {
       const res = await http()
-        .get('/enrollments?search=nest')
+        .get('/v1/enrollments?search=nest')
         .expect(200);
 
       expect(res.body.items).toHaveLength(1);
@@ -225,14 +220,14 @@ describe('CourseHub API · filtros, paginación y búsqueda (e2e)', () => {
     it('la búsqueda parcial coincide con varios registros', async () => {
       // "Ana" aparece en Ana Torres y Anabel Gómez.
       const res = await http()
-        .get('/enrollments?search=ana')
+        .get('/v1/enrollments?search=ana')
         .expect(200);
       expect(res.body.meta.total).toBe(3);
     });
 
     it('devuelve 200 con lista vacía cuando la búsqueda no tiene resultados', async () => {
       const res = await http()
-        .get('/enrollments?search=inexistente')
+        .get('/v1/enrollments?search=inexistente')
         .expect(200);
 
       expect(res.body.items).toEqual([]);
@@ -241,7 +236,7 @@ describe('CourseHub API · filtros, paginación y búsqueda (e2e)', () => {
 
     it('combina búsqueda, filtro de estudiante y paginación', async () => {
       const res = await http()
-        .get('/enrollments?search=ana&page=1&limit=2')
+        .get('/v1/enrollments?search=ana&page=1&limit=2')
         .expect(200);
 
       expect(res.body.items).toHaveLength(2);
@@ -255,18 +250,18 @@ describe('CourseHub API · filtros, paginación y búsqueda (e2e)', () => {
 
     it('filtra solo estudiantes activos con activeOnly=true', async () => {
       const students = await http()
-        .get('/students?career=Software')
+        .get('/v1/students?career=Software')
         .expect(200);
       const anabel = students.body.find(
         (s: { name: string }) => s.name === 'Anabel Gómez',
       ).id;
       await http()
-        .patch(`/students/${anabel}/status`)
+        .patch(`/v1/students/${anabel}/status`)
         .send({ isActive: false })
         .expect(200);
 
       const res = await http()
-        .get('/enrollments?activeOnly=true')
+        .get('/v1/enrollments?activeOnly=true')
         .expect(200);
       expect(res.body.meta.total).toBe(2);
       expect(
@@ -276,14 +271,14 @@ describe('CourseHub API · filtros, paginación y búsqueda (e2e)', () => {
       ).toBe(true);
 
       await http()
-        .patch(`/students/${anabel}/status`)
+        .patch(`/v1/students/${anabel}/status`)
         .send({ isActive: true })
         .expect(200);
     });
 
     it('trata un intento de inyección SQL como texto, sin alterar la consulta', async () => {
       const res = await http()
-        .get(`/enrollments?search=${encodeURIComponent("' OR 1=1 --")}`)
+        .get(`/v1/enrollments?search=${encodeURIComponent("' OR 1=1 --")}`)
         .expect(200);
 
       expect(res.body.items).toEqual([]);
@@ -292,7 +287,7 @@ describe('CourseHub API · filtros, paginación y búsqueda (e2e)', () => {
 
     it('responde 400 si limit supera el máximo', () => {
       return http()
-        .get('/enrollments?limit=200')
+        .get('/v1/enrollments?limit=200')
         .expect(400);
     });
   });

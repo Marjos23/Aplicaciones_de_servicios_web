@@ -41,7 +41,7 @@ describe('Semana 13 · ruta pública, protegida y rechazo (e2e)', () => {
   });
 
   it('responde 200 en una ruta pública con datos exclusivos de prueba', async () => {
-    const response = await http().get('/courses').expect(200);
+    const response = await http().get('/v1/courses').expect(200);
 
     expect(response.body.items).toEqual(
       expect.arrayContaining([
@@ -52,7 +52,7 @@ describe('Semana 13 · ruta pública, protegida y rechazo (e2e)', () => {
 
   it('permite una escritura protegida con token de administrador', async () => {
     const response = await http()
-      .post('/courses')
+      .post('/v1/courses')
       .set(bearer(adminToken))
       .send({ title: protectedTitle, level: 'advanced' })
       .expect(201);
@@ -71,12 +71,12 @@ describe('Semana 13 · ruta pública, protegida y rechazo (e2e)', () => {
 
   it('rechaza la escritura sin token (401) y con rol insuficiente (403)', async () => {
     await http()
-      .post('/courses')
+      .post('/v1/courses')
       .send({ title: 'Sin token', level: 'beginner' })
       .expect(401);
 
     await http()
-      .post('/courses')
+      .post('/v1/courses')
       .set(bearer(studentToken))
       .send({ title: 'Sin permiso', level: 'beginner' })
       .expect(403);

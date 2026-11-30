@@ -1,8 +1,9 @@
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { INestApplication } from '@nestjs/common';
 import { getDataSourceToken } from '@nestjs/typeorm';
 import { Test } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module';
+import { configureApp } from '../src/setup-app';
 import {
   closeTestDataSource,
   createTestDataSource,
@@ -25,13 +26,7 @@ export async function createE2eFixture(prefix: string): Promise<E2eFixture> {
     .compile();
 
   const app = moduleFixture.createNestApplication();
-  app.useGlobalPipes(
-    new ValidationPipe({
-      transform: true,
-      whitelist: true,
-      forbidNonWhitelisted: true,
-    }),
-  );
+  configureApp(app);
   await app.init();
 
   return { app, dataSource, prefix };

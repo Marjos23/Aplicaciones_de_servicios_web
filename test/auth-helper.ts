@@ -32,7 +32,7 @@ export async function login(
   email: string,
 ): Promise<string> {
   const response = await request(app.getHttpServer())
-    .post('/auth/login')
+    .post('/v1/auth/login')
     .send({ email, password: TEST_PASSWORD })
     .expect(200);
 
