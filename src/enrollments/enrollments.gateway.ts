@@ -8,7 +8,7 @@ import {
   WebSocketServer,
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
-import { corsOriginList } from '../common/config/cors.config';
+import { corsOriginCallback } from '../common/config/cors.config';
 import {
   ENROLLMENT_CREATED_EVENT,
   EnrollmentCreatedEvent,
@@ -17,7 +17,7 @@ import {
 @WebSocketGateway({
   namespace: '/events',
   cors: {
-    origin: corsOriginList(process.env.CORS_ORIGINS),
+    origin: corsOriginCallback(),
   },
 })
 export class EnrollmentsGateway implements OnGatewayConnection {
@@ -34,26 +34,37 @@ export class EnrollmentsGateway implements OnGatewayConnection {
   }
 
   @SubscribeMessage('enrollments.watch')
-  handleWatch(
+  async handleWatch(
     @ConnectedSocket() client: Socket,
     @MessageBody() body?: { courseId?: number },
-  ) {
+  ): Promise<{ watching: string } | { error: string }> {
     const courseId = body?.courseId;
+    if (
+      courseId !== undefined &&
+      (!Number.isInteger(courseId) || courseId < 1)
+    ) {
+      const error = { error: 'courseId must be a positive integer' };
+      client.emit('enrollments.watch', error);
+      return error;
+    }
+
     const watching =
-      typeof courseId === 'number' && Number.isInteger(courseId) && courseId > 0
+      courseId !== undefined
         ? this.courseRoom(courseId)
         : 'all';
-    if (watching !== 'all') {
-      void client.join(watching);
-    }
+    const previousRooms = [...client.rooms].filter(
+      (room) => room === 'all' || room.startsWith('course:'),
+    );
+    await Promise.all(previousRooms.map((room) => client.leave(room)));
+    await client.join(watching);
     client.emit('enrollments.watch', { watching });
     return { watching };
   }
 
   emitEnrollmentCreated(payload: EnrollmentCreatedEvent): void {
-    this.server?.emit(ENROLLMENT_CREATED_EVENT, payload);
     this.server
-      ?.to(this.courseRoom(payload.courseId))
+      ?.to('all')
+      .to(this.courseRoom(payload.courseId))
       .emit(ENROLLMENT_CREATED_EVENT, payload);
   }
 

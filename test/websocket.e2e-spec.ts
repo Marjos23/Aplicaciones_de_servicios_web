@@ -68,7 +68,14 @@ describe('Semana 15 · WebSocket enrollments (e2e)', () => {
     socket.emit('enrollments.watch', { courseId });
     await expect(watchAck).resolves.toEqual({ watching: `course:${courseId}` });
 
-    const received = waitForEvent<Record<string, unknown>>(socket, 'enrollment.created');
+    let receivedCount = 0;
+    socket.on('enrollment.created', () => {
+      receivedCount += 1;
+    });
+    const received = waitForEvent<Record<string, unknown>>(
+      socket,
+      'enrollment.created',
+    );
 
     await request(app.getHttpServer())
       .post('/v1/enrollments')
@@ -84,7 +91,28 @@ describe('Semana 15 · WebSocket enrollments (e2e)', () => {
         createdAt: expect.any(String),
       }),
     );
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(receivedCount).toBe(1);
 
     socket.close();
   }, 15000);
+
+  it('rechaza un courseId inválido en vez de suscribir a todos los cursos', async () => {
+    const socket = io(`${baseUrl}/events`, {
+      transports: ['websocket'],
+      forceNew: true,
+    });
+    await waitForConnect(socket);
+
+    const acknowledgement = waitForEvent<Record<string, unknown>>(
+      socket,
+      'enrollments.watch',
+    );
+    socket.emit('enrollments.watch', { courseId: 0 });
+
+    await expect(acknowledgement).resolves.toEqual({
+      error: 'courseId must be a positive integer',
+    });
+    socket.close();
+  });
 });
