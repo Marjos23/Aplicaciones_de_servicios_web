@@ -22,8 +22,8 @@
     "test:e2e": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config ./test/jest-e2e.json",
     "test:collection": "newman run test/collection/CourseHub-v1.postman_collection.json -e test/collection/coursehub-local.postman_environment.json",
     "docker:build": "docker build -t coursehub-api:week15 .",
-    "docker:prod:up": "docker compose -f docker-compose.prod.yml up -d --build",
-    "docker:prod:down": "docker compose -f docker-compose.prod.yml down",
+    "docker:prod:up": "docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build",
+    "docker:prod:down": "docker compose --env-file .env.production -f docker-compose.prod.yml down",
     "load:basic": "node scripts/basic-load.mjs"
   },
   "dependencies": {

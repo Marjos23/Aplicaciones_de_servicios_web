@@ -33,7 +33,7 @@ Se implementó lo solicitado para la Semana 15 del proyecto CourseHub API:
 - **Multietapa**: la etapa `build` instala dependencias completas y ejecuta `npm run build`; la etapa `runtime` copia solo `dist/` y dependencias de producción.
 - **Seguridad básica**: la imagen final ejecuta como usuario no root (`app`).
 - **Configuración externa**: los secretos no se escriben en el Dockerfile ni en el repositorio; se inyectan por `.env.production` / entorno.
-- **Reproducibilidad**: cualquier persona puede construir la imagen con `docker build -t coursehub-api:week15 .` y levantar el entorno con `docker compose -f docker-compose.prod.yml up -d --build`.
+- **Reproducibilidad**: cualquier persona puede construir la imagen con `docker build -t coursehub-api:week15 .` y levantar el entorno con `npm run docker:prod:up`.
 
 ### Comandos de ejecución
 
@@ -41,10 +41,14 @@ Se implementó lo solicitado para la Semana 15 del proyecto CourseHub API:
 cp .env.production.example .env.production
 # Editar .env.production con valores reales del entorno autorizado.
 
-docker build -t coursehub-api:week15 .
-docker compose -f docker-compose.prod.yml up -d --build
+npm run docker:prod:up
 curl http://localhost:3000/health
 ```
+
+El script compila y construye la imagen. Compose lee `.env.production` para
+interpolar variables y configurar el contenedor. En producción `synchronize`
+está desactivado; la base debe tener el esquema aplicado mediante migraciones
+revisadas, que todavía no están incluidas en este repositorio.
 
 ### Evidencia real de Docker build
 
@@ -109,7 +113,7 @@ Se eligió **WebSocket** como única extensión mínima porque aporta un caso vi
 
 - Namespace: `/events`
 - Evento emitido: `enrollment.created`
-- Suscripción opcional: `enrollments.watch` con `{ "courseId": number }`
+- Suscripción: `enrollments.watch` con `{ "courseId": number }` para un curso o `{}` para todos; una nueva suscripción reemplaza la anterior.
 - Disparo: se emite después de crear una matrícula válida por `POST /v1/enrollments`.
 
 ### Payload del evento

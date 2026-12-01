@@ -582,21 +582,22 @@ Construcción y ejecución:
 cp .env.production.example .env.production
 # Edita .env.production con valores reales del entorno autorizado.
 
-docker build -t coursehub-api:week15 .
-docker compose -f docker-compose.prod.yml up -d --build
+npm run docker:prod:up
 curl http://localhost:3000/health
 ```
 
 Detener entorno:
 
 ```bash
-docker compose -f docker-compose.prod.yml down
+npm run docker:prod:down
 ```
 
 Notas de configuración:
 
+- Compose lee `.env.production` para resolver las variables `${DATABASE_*}` y también lo inyecta a la API; el archivo debe existir antes de ejecutar los scripts.
 - `DATABASE_PASSWORD`, `JWT_SECRET` y demás secretos se inyectan por entorno; no van en el repo ni en la imagen.
 - `NODE_ENV=production` desactiva sincronización de esquema y oculta `/docs`.
+- En producción `synchronize` está desactivado y este repositorio todavía no incluye migraciones. Para una base vacía, prepara el esquema con migraciones revisadas antes de iniciar la API.
 - `CORS_ORIGINS` debe listar solo orígenes web autorizados.
 - El contenedor no depende de archivos locales montados: usa la imagen construida y variables externas.
 
@@ -624,7 +625,7 @@ Se eligió **WebSocket** como extensión mínima porque permite notificar en tie
 
 - Namespace: `/events`
 - Evento emitido: `enrollment.created`
-- Mensaje de suscripción opcional: `enrollments.watch` con `{ "courseId": number }`
+- Suscripción: `enrollments.watch` con `{ "courseId": number }` para un curso o `{}` para todos. Cambiar la suscripción reemplaza la sala anterior.
 - Alcance deliberadamente pequeño: solo notifica creaciones exitosas de matrícula; no agrega chat, rooms complejas ni persistencia de eventos.
 
 Prueba/evidencia:
@@ -639,3 +640,9 @@ Prueba/evidencia:
 - [x] Guía reproducible de ejecución.
 - [x] Script de carga básica con métricas observables.
 - [x] Extensión mínima WebSocket documentada y con prueba e2e.
+
+## Semana 16 · Cierre técnico
+
+El resumen de entregables, las decisiones que se pueden defender, los comandos
+de reproducción, los resultados comprobados y las limitaciones priorizadas
+están en [docs/SEMANA_16_Cierre_Tecnico.md](docs/SEMANA_16_Cierre_Tecnico.md).
