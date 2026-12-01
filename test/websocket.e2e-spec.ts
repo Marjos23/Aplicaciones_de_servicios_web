@@ -6,7 +6,7 @@ import { closeE2eFixture, createE2eFixture, E2eFixture } from './e2e-fixture';
 import { createTestUser } from './auth-helper';
 import { UserRole } from '../src/users/user-role.enum';
 
-function waitForEvent<T>(socket: Socket, event: string, timeoutMs = 5000): Promise<T> {
+function waitForEvent<T>(socket: Socket, event: string, timeoutMs = 8000): Promise<T> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`Timeout esperando ${event}`)), timeoutMs);
     socket.once(event, (payload: T) => {
@@ -14,6 +14,11 @@ function waitForEvent<T>(socket: Socket, event: string, timeoutMs = 5000): Promi
       resolve(payload);
     });
   });
+}
+
+async function waitForConnect(socket: Socket): Promise<void> {
+  if (socket.connected) return;
+  await waitForEvent(socket, 'connect');
 }
 
 describe('Semana 15 · WebSocket enrollments (e2e)', () => {
@@ -58,9 +63,10 @@ describe('Semana 15 · WebSocket enrollments (e2e)', () => {
 
   it('emite enrollment.created al crear una matrícula', async () => {
     const socket = io(`${baseUrl}/events`, { transports: ['websocket'], forceNew: true });
-    await waitForEvent(socket, 'connect');
+    await waitForConnect(socket);
+    const watchAck = waitForEvent<Record<string, unknown>>(socket, 'enrollments.watch');
     socket.emit('enrollments.watch', { courseId });
-    await waitForEvent(socket, 'enrollments.watch');
+    await expect(watchAck).resolves.toEqual({ watching: `course:${courseId}` });
 
     const received = waitForEvent<Record<string, unknown>>(socket, 'enrollment.created');
 
@@ -79,6 +85,6 @@ describe('Semana 15 · WebSocket enrollments (e2e)', () => {
       }),
     );
 
-    socket.disconnect();
-  });
+    socket.close();
+  }, 15000);
 });

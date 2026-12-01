@@ -39,13 +39,15 @@ export class EnrollmentsGateway implements OnGatewayConnection {
     @MessageBody() body?: { courseId?: number },
   ) {
     const courseId = body?.courseId;
-    if (typeof courseId === 'number' && Number.isInteger(courseId) && courseId > 0) {
-      const room = this.courseRoom(courseId);
-      void client.join(room);
-      return { event: 'enrollments.watch', data: { watching: room } };
+    const watching =
+      typeof courseId === 'number' && Number.isInteger(courseId) && courseId > 0
+        ? this.courseRoom(courseId)
+        : 'all';
+    if (watching !== 'all') {
+      void client.join(watching);
     }
-
-    return { event: 'enrollments.watch', data: { watching: 'all' } };
+    client.emit('enrollments.watch', { watching });
+    return { watching };
   }
 
   emitEnrollmentCreated(payload: EnrollmentCreatedEvent): void {

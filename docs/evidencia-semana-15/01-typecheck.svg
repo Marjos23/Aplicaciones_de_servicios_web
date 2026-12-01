@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="190">
+  <style>
+    .bg { fill: #141922; }
+    .hdr { fill: #2d3748; }
+    .title { font: bold 20px monospace; fill: #fff; }
+    .text { font: 14px monospace; fill: #dce1eb; white-space: pre; }
+  </style>
+  <rect class="bg" x="0" y="0" width="100%" height="100%"/>
+  <rect class="hdr" x="0" y="0" width="100%" height="48"/>
+  <text class="title" x="20" y="31">Typecheck</text>
+  <text class="text" x="20" y="75"><tspan x="20" dy="20">$ npm run typecheck</tspan><tspan x="20" dy="20"></tspan><tspan x="20" dy="20"></tspan><tspan x="20" dy="20">&gt; coursehub-api@0.0.1 typecheck</tspan><tspan x="20" dy="20">&gt; tsc --noEmit -p tsconfig.json</tspan><tspan x="20" dy="20"></tspan></text>
+</svg>

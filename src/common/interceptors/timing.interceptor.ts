@@ -13,6 +13,10 @@ export class TimingInterceptor implements NestInterceptor {
   private readonly logger = new Logger(TimingInterceptor.name);
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
+    if (context.getType() !== 'http') {
+      return next.handle();
+    }
+
     const startedAt = Date.now();
     const http = context.switchToHttp();
     const request = http.getRequest<Request>();
@@ -20,7 +24,9 @@ export class TimingInterceptor implements NestInterceptor {
 
     const record = () => {
       const durationMs = Date.now() - startedAt;
-      response.setHeader('X-Response-Time', `${durationMs}ms`);
+      if (typeof response.setHeader === 'function') {
+        response.setHeader('X-Response-Time', `${durationMs}ms`);
+      }
       this.logger.log({
         event: 'response_time',
         method: request.method,
