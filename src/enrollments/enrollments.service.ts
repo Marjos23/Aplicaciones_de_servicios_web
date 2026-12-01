@@ -12,6 +12,7 @@ import { EnrollmentQueryDto } from './dto/enrollment-query.dto';
 import { Student } from '../students/entities/student.entity';
 import { Course } from '../courses/entities/course.entity';
 import { Paginated } from '../courses/courses.service';
+import { EnrollmentsGateway } from './enrollments.gateway';
 
 @Injectable()
 export class EnrollmentsService {
@@ -22,6 +23,7 @@ export class EnrollmentsService {
     private readonly studentsRepository: Repository<Student>,
     @InjectRepository(Course)
     private readonly coursesRepository: Repository<Course>,
+    private readonly enrollmentsGateway: EnrollmentsGateway,
   ) {}
 
   /**
@@ -56,9 +58,23 @@ export class EnrollmentsService {
     }
 
     try {
-      return await this.enrollmentsRepository.save(
+      const saved = await this.enrollmentsRepository.save(
         this.enrollmentsRepository.create({ student, course }),
       );
+      const enrollment = await this.enrollmentsRepository.findOne({
+        where: { id: saved.id },
+        relations: { student: true, course: true },
+      });
+      if (enrollment) {
+        this.enrollmentsGateway.emitEnrollmentCreated({
+          enrollmentId: enrollment.id,
+          studentId: enrollment.student.id,
+          courseId: enrollment.course.id,
+          createdAt: new Date().toISOString(),
+        });
+        return enrollment;
+      }
+      return saved;
     } catch (error) {
       this.rethrowDuplicateConflict(error);
     }

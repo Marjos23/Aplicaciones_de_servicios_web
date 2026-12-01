@@ -258,7 +258,7 @@ cuenta y también el `id` de un curso creado por la docente:
 
 ```bash
 token() {
-  curl -s -X POST http://localhost:3000/auth/login \
+  curl -s -X POST http://localhost:3000/v1/auth/login \
     -H 'Content-Type: application/json' \
     -d "{\"email\":\"$1\",\"password\":\"$2\"}" |
     node -pe "JSON.parse(require('fs').readFileSync(0,'utf8')).accessToken"
@@ -268,7 +268,7 @@ TEACHER=$(token teacher@example.com 'Password123!')
 OTHER=$(token other@example.com 'Password123!')
 STUDENT=$(token student@example.com 'Password123!')
 
-curl -i -X PATCH http://localhost:3000/courses/1 \
+curl -i -X PATCH http://localhost:3000/v1/courses/1 \
   -H 'Content-Type: application/json' -H "Authorization: Bearer $STUDENT" \
   -d '{"title":"Sin permiso"}'
 ```
@@ -323,10 +323,10 @@ controlador.
 La demostración de la Etapa 3 muestra cuatro peticiones con `curl -i`:
 
 ```bash
-curl -i http://localhost:3000/courses                         # 200, correcta
-curl -i http://localhost:3000/courses/abc                     # 400, id inválido
-curl -i http://localhost:3000/courses/999999                  # 404, inexistente
-curl -i -X PATCH http://localhost:3000/courses/1 \
+curl -i http://localhost:3000/v1/courses                         # 200, correcta
+curl -i http://localhost:3000/v1/courses/abc                     # 400, id inválido
+curl -i http://localhost:3000/v1/courses/999999                  # 404, inexistente
+curl -i -X PATCH http://localhost:3000/v1/courses/1 \
   -H 'Content-Type: application/json' \
   -H "Authorization: Bearer $STUDENT" -d '{"title":"Sin permiso"}'  # 403
 ```
@@ -562,3 +562,80 @@ Los controladores se limitan a rutas, parámetros y DTOs. Las reglas viven en
 los servicios o en casos de uso; los DTOs validan la entrada y las entidades
 describen cómo se guarda la información. Son responsabilidades distintas y no
 se mezclan.
+
+## Semana 15 · Producción y extensión tecnológica
+
+### Docker y ejecución reproducible
+
+La API incluye una imagen multietapa en `Dockerfile`: la etapa `build` compila TypeScript y la etapa `runtime` usa `node:22-alpine`, instala solo dependencias de producción, ejecuta como usuario no root y expone `3000`.
+
+Archivos relevantes:
+
+- `Dockerfile`: build multietapa.
+- `.dockerignore`: excluye `node_modules`, `dist`, `.env*`, pruebas y artefactos locales.
+- `.env.production.example`: plantilla sin secretos reales.
+- `docker-compose.prod.yml`: levanta PostgreSQL y API con variables externas.
+
+Construcción y ejecución:
+
+```bash
+cp .env.production.example .env.production
+# Edita .env.production con valores reales del entorno autorizado.
+
+docker build -t coursehub-api:week15 .
+docker compose -f docker-compose.prod.yml up -d --build
+curl http://localhost:3000/health
+```
+
+Detener entorno:
+
+```bash
+docker compose -f docker-compose.prod.yml down
+```
+
+Notas de configuración:
+
+- `DATABASE_PASSWORD`, `JWT_SECRET` y demás secretos se inyectan por entorno; no van en el repo ni en la imagen.
+- `NODE_ENV=production` desactiva sincronización de esquema y oculta `/docs`.
+- `CORS_ORIGINS` debe listar solo orígenes web autorizados.
+- El contenedor no depende de archivos locales montados: usa la imagen construida y variables externas.
+
+### Carga básica
+
+Se incluye `scripts/basic-load.mjs` para una carga pequeña y controlada en entorno local/autorizado. No certifica escalabilidad.
+
+Hipótesis usada:
+
+> La ruta `/health` responde sin errores con 30 solicitudes y concurrencia 5 en entorno local.
+
+Ejecución:
+
+```bash
+npm run start:dev
+npm run load:basic
+# Ruta protegida (ejemplo): LOAD_PATH=/v1/courses LOAD_TOKEN=<jwt> npm run load:basic
+```
+
+La salida imprime métricas observables (`ok`, `failed`, `avgMs`, `p95Ms`, `maxMs`) y guarda un reporte JSON en `reports/`. Para rutas protegidas, comparar solo con condiciones equivalentes (misma ruta, misma carga, token válido, mismo entorno).
+
+### Extensión mínima: WebSocket
+
+Se eligió **WebSocket** como extensión mínima porque permite notificar en tiempo real la creación de matrículas sin reemplazar la API REST.
+
+- Namespace: `/events`
+- Evento emitido: `enrollment.created`
+- Mensaje de suscripción opcional: `enrollments.watch` con `{ "courseId": number }`
+- Alcance deliberadamente pequeño: solo notifica creaciones exitosas de matrícula; no agrega chat, rooms complejas ni persistencia de eventos.
+
+Prueba/evidencia:
+
+- `test/websocket.e2e-spec.ts` levanta la app, conecta un cliente Socket.IO, crea una matrícula por REST y verifica el evento.
+- Manual: conectar a `ws://localhost:3000/events`, emitir `enrollments.watch`, crear matrícula por `POST /v1/enrollments`; se recibe `enrollment.created`.
+
+### Checklist Semana 15
+
+- [x] Imagen Docker multietapa.
+- [x] Variables/secretos externos documentados sin valores reales.
+- [x] Guía reproducible de ejecución.
+- [x] Script de carga básica con métricas observables.
+- [x] Extensión mínima WebSocket documentada y con prueba e2e.

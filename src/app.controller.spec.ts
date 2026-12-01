@@ -19,4 +19,16 @@ describe('AppController', () => {
       expect(appController.getHello()).toBe('coursehub-api está en linea');
     });
   });
+
+  describe('health', () => {
+    it('debe exponer estado de salud', () => {
+      expect(appController.getHealth()).toEqual(
+        expect.objectContaining({
+          status: 'ok',
+          service: 'coursehub-api',
+          timestamp: expect.any(String),
+        }),
+      );
+    });
+  });
 });

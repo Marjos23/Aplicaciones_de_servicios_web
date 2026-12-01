@@ -10,6 +10,7 @@ import { Course } from '../src/courses/entities/course.entity';
 import { EnrollmentsService } from '../src/enrollments/enrollments.service';
 import { Enrollment } from '../src/enrollments/entities/enrollment.entity';
 import { Student } from '../src/students/entities/student.entity';
+import { EnrollmentsGateway } from '../src/enrollments/enrollments.gateway';
 
 describe('EnrollmentsService', () => {
   let service: EnrollmentsService;
@@ -20,6 +21,7 @@ describe('EnrollmentsService', () => {
   };
   const students = { findOneBy: jest.fn() };
   const courses = { findOneBy: jest.fn() };
+  const gateway = { emitEnrollmentCreated: jest.fn() };
 
   const student = {
     id: 3,
@@ -42,7 +44,7 @@ describe('EnrollmentsService', () => {
   beforeEach(async () => {
     enrollments.findOne.mockResolvedValue(null);
     enrollments.create.mockImplementation((value) => value as Enrollment);
-    enrollments.save.mockImplementation(async (value) => value as Enrollment);
+    enrollments.save.mockImplementation(async (value) => ({ id: 1, ...value }) as Enrollment);
     students.findOneBy.mockResolvedValue(student);
     courses.findOneBy.mockResolvedValue(course);
 
@@ -52,6 +54,7 @@ describe('EnrollmentsService', () => {
         { provide: getRepositoryToken(Enrollment), useValue: enrollments },
         { provide: getRepositoryToken(Student), useValue: students },
         { provide: getRepositoryToken(Course), useValue: courses },
+        { provide: EnrollmentsGateway, useValue: gateway },
       ],
     }).compile();
 
@@ -60,10 +63,14 @@ describe('EnrollmentsService', () => {
   });
 
   it('crea la matrícula cuando estudiante, curso y pareja son válidos', async () => {
+    enrollments.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 1, student, course });
     const result = await service.create({ studentId: 3, courseId: 5 });
 
     expect(result).toMatchObject({ student, course });
     expect(enrollments.save).toHaveBeenCalledTimes(1);
+    expect(gateway.emitEnrollmentCreated).toHaveBeenCalledWith(
+      expect.objectContaining({ enrollmentId: 1, studentId: 3, courseId: 5 }),
+    );
   });
 
   it('rechaza un estudiante inexistente sin consultar el curso', async () => {

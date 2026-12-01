@@ -53,6 +53,7 @@ describe('CourseHub API · demostración de la semana 5 (e2e)', () => {
       source.getRepository(Enrollment),
       source.getRepository(Student),
       source.getRepository(Course),
+      { emitEnrollmentCreated: () => undefined } as any,
     );
     studentService = new StudentService(source.getRepository(Student));
     coursesService = new CoursesService(source.getRepository(Course));

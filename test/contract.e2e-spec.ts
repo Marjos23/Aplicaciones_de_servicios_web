@@ -35,6 +35,7 @@ describe('Semana 14 · contrato OpenAPI y versión (e2e)', () => {
         '/v1/courses',
         '/v1/students',
         '/v1/enrollments',
+        '/health',
       ]),
     );
     expect(document.paths).not.toHaveProperty('/courses');
